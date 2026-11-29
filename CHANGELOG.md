@@ -14,6 +14,10 @@ All notable changes to Mail Mobile are listed here.
   breaks across pages instead of stopping at the end of the first. The
   copy that is printed cannot run scripts, like the message on screen.
   Adapted from the full Mail app's own "Print message".
+- Mark as read: in select mode, 📭 marks the selected messages read. When
+  all of them are read already, the same button shows 📬 and marks them
+  unread. On a narrow phone the select bar's buttons move to a second
+  row instead of running off the screen.
 
 ## 0.5.1 – 25 November 2026
 

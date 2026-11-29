@@ -47,6 +47,7 @@ vi.mock('../../src/api/mail.js', () => ({
 	searchFilter: vi.fn((text, { body = false } = {}) => (text ? `search:${text}${body ? ':body' : ''}` : '')),
 	syncMailbox: vi.fn().mockResolvedValue(undefined),
 	setJunk: vi.fn().mockResolvedValue(undefined),
+	setFlags: vi.fn().mockResolvedValue(undefined),
 	pinnedFilter: vi.fn((tagId) => `tags:${tagId}`),
 	isPinned: (envelope) => !!envelope?.tags?.$pinned,
 }))
@@ -1042,6 +1043,108 @@ describe('mobile EnvelopeList junk', () => {
 		await flush()
 
 		expect(wrapper.vm.notice).toBe('Could not move 1 message to junk')
+		expect(api.fetchEnvelopes).toHaveBeenCalled()
+	})
+})
+
+describe('mobile EnvelopeList mark as read', () => {
+	let api
+
+	const unread = (id) => envelope(id, { flags: { seen: false, flagged: false, hasAttachments: false } })
+
+	async function flush() {
+		for (let i = 0; i < 8; i++) {
+			await Promise.resolve()
+		}
+	}
+
+	async function mount() {
+		const instance = shallowMount(EnvelopeList, {
+			propsData: { mailbox: INBOX },
+			mocks: l10nMocks,
+		})
+		await flush()
+		return instance
+	}
+
+	beforeEach(async () => {
+		vi.clearAllMocks()
+		forgetEverything()
+		storeMock.threaded = false
+		api = await import('../../src/api/mail.js')
+		api.fetchEnvelopes.mockReset()
+		api.fetchEnvelopes.mockResolvedValue([unread(101), envelope(102), unread(103)])
+		api.syncMailbox.mockResolvedValue(undefined)
+		api.setFlags.mockReset()
+		api.setFlags.mockResolvedValue(undefined)
+	})
+
+	const seenOf = (wrapper) => Object.fromEntries(wrapper.vm.envelopes.map((item) => [item.databaseId, item.flags.seen]))
+
+	it('marks the selected messages read, sending only those that were unread', async () => {
+		const wrapper = await mount()
+		wrapper.vm.toggleSelection(101)
+		wrapper.vm.toggleSelection(102)
+		await wrapper.vm.$nextTick()
+
+		const button = wrapper.find('[aria-label="Mark as read"]')
+		expect(button.text()).toBe('📭')
+		await button.trigger('click')
+		await flush()
+
+		expect(api.setFlags.mock.calls).toEqual([[101, { seen: true }]])
+		expect(seenOf(wrapper)).toEqual({ 101: true, 102: true, 103: false })
+		expect(wrapper.vm.selectionMode).toBe(false)
+		// The unread look goes from the row at once
+		expect(wrapper.findAll('.row--unseen')).toHaveLength(1)
+	})
+
+	it('marks them unread when all of them are read already', async () => {
+		const wrapper = await mount()
+		wrapper.vm.toggleSelection(102)
+		await wrapper.vm.$nextTick()
+
+		const button = wrapper.find('[aria-label="Mark as unread"]')
+		expect(button.text()).toBe('📬')
+		await button.trigger('click')
+		await flush()
+
+		expect(api.setFlags.mock.calls).toEqual([[102, { seen: false }]])
+		expect(seenOf(wrapper)[102]).toBe(false)
+	})
+
+	it('offers marking read, unusable, before anything is selected', async () => {
+		const wrapper = await mount()
+		wrapper.vm.enterSelectionMode()
+		await wrapper.vm.$nextTick()
+
+		const button = wrapper.find('[aria-label="Mark as read"]')
+		expect(button.attributes('disabled')).toBeTruthy()
+	})
+
+	it('marks every shown copy: pinned, and in an open conversation', async () => {
+		const wrapper = await mount()
+		wrapper.vm.pinned = [unread(103)]
+		wrapper.vm.threadChildren = { 999: [unread(103)] }
+		wrapper.vm.toggleSelection(103)
+
+		await wrapper.vm.bulkRead()
+
+		expect(api.setFlags.mock.calls).toEqual([[103, { seen: true }]])
+		expect(wrapper.vm.envelopesWithIds([103]).map((item) => item.flags.seen)).toEqual([true, true, true])
+	})
+
+	it('says how many could not be marked, and reads the list again', async () => {
+		api.setFlags.mockRejectedValueOnce(new Error('no'))
+		const wrapper = await mount()
+		api.fetchEnvelopes.mockClear()
+		wrapper.vm.toggleSelection(101)
+		wrapper.vm.toggleSelection(103)
+
+		await wrapper.vm.bulkRead()
+		await flush()
+
+		expect(wrapper.vm.notice).toBe('Could not mark 1 message as read')
 		expect(api.fetchEnvelopes).toHaveBeenCalled()
 	})
 })

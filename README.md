@@ -19,6 +19,7 @@ What you can do on the phone page:
 - read your inboxes and folders, with conversations grouped if you like
 - search a folder by sender, recipient or subject
 - swipe a message to archive or delete it, or select many at once
+  (to archive, move, delete, or mark them read or unread)
 - move junk to the junk folder, and back to the inbox when it was not junk
 - pin a message to the top of its folder (it carries a "Pinned" tag, which the full Mail app shows too)
 - reply, reply all, forward, add Cc and Bcc, pick a sender address and a signature
