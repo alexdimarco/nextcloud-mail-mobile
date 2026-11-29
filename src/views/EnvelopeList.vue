@@ -44,51 +44,63 @@
 				</button>
 			</div>
 		</div>
+		<!-- On a narrow phone the buttons wrap onto a second row -->
 		<div v-if="selectionMode" class="selectbar">
-			<button
-				class="selectbar__icon"
-				:aria-label="t('mail_mobile', 'Cancel selection')"
-				@click="exitSelection">
-				✕
-			</button>
-			<span class="selectbar__count">{{ t('mail_mobile', '{count} selected', { count: selection.length }) }}</span>
-			<button class="selectbar__text" @click="toggleSelectAll">
-				{{ allSelected ? t('mail_mobile', 'Deselect all') : t('mail_mobile', 'Select all') }}
-			</button>
-			<span class="selectbar__spacer" />
-			<button
-				v-if="canArchive"
-				class="selectbar__icon"
-				:disabled="selection.length === 0"
-				:aria-label="t('mail_mobile', 'Archive')"
-				@click="bulkArchive">
-				📦
-			</button>
-			<button
-				v-if="canMove"
-				class="selectbar__icon"
-				:disabled="selection.length === 0"
-				:aria-label="t('mail_mobile', 'Move to…')"
-				@click="openMoveSheet">
-				📁
-			</button>
-			<button
-				v-if="canJunk"
-				class="selectbar__icon"
-				:disabled="selection.length === 0"
-				:aria-label="inJunk ? t('mail_mobile', 'Not junk: move to the inbox') : t('mail_mobile', 'Move to junk')"
-				:title="inJunk ? t('mail_mobile', 'Not junk: move to the inbox') : t('mail_mobile', 'Move to junk')"
-				@click="bulkJunk">
-				{{ inJunk ? '📥' : '🚫' }}
-			</button>
-			<button
-				v-if="canDelete"
-				class="selectbar__icon selectbar__icon--danger"
-				:disabled="selection.length === 0"
-				:aria-label="t('mail_mobile', 'Delete')"
-				@click="bulkDelete">
-				🗑
-			</button>
+			<span class="selectbar__lead">
+				<button
+					class="selectbar__icon"
+					:aria-label="t('mail_mobile', 'Cancel selection')"
+					@click="exitSelection">
+					✕
+				</button>
+				<span class="selectbar__count">{{ t('mail_mobile', '{count} selected', { count: selection.length }) }}</span>
+				<button class="selectbar__text" @click="toggleSelectAll">
+					{{ allSelected ? t('mail_mobile', 'Deselect all') : t('mail_mobile', 'Select all') }}
+				</button>
+			</span>
+			<span class="selectbar__actions">
+				<button
+					class="selectbar__icon"
+					:disabled="selection.length === 0"
+					:aria-label="marksRead ? t('mail_mobile', 'Mark as read') : t('mail_mobile', 'Mark as unread')"
+					:title="marksRead ? t('mail_mobile', 'Mark as read') : t('mail_mobile', 'Mark as unread')"
+					@click="bulkRead">
+					{{ marksRead ? '📭' : '📬' }}
+				</button>
+				<button
+					v-if="canArchive"
+					class="selectbar__icon"
+					:disabled="selection.length === 0"
+					:aria-label="t('mail_mobile', 'Archive')"
+					@click="bulkArchive">
+					📦
+				</button>
+				<button
+					v-if="canMove"
+					class="selectbar__icon"
+					:disabled="selection.length === 0"
+					:aria-label="t('mail_mobile', 'Move to…')"
+					@click="openMoveSheet">
+					📁
+				</button>
+				<button
+					v-if="canJunk"
+					class="selectbar__icon"
+					:disabled="selection.length === 0"
+					:aria-label="inJunk ? t('mail_mobile', 'Not junk: move to the inbox') : t('mail_mobile', 'Move to junk')"
+					:title="inJunk ? t('mail_mobile', 'Not junk: move to the inbox') : t('mail_mobile', 'Move to junk')"
+					@click="bulkJunk">
+					{{ inJunk ? '📥' : '🚫' }}
+				</button>
+				<button
+					v-if="canDelete"
+					class="selectbar__icon selectbar__icon--danger"
+					:disabled="selection.length === 0"
+					:aria-label="t('mail_mobile', 'Delete')"
+					@click="bulkDelete">
+					🗑
+				</button>
+			</span>
 		</div>
 
 		<div v-if="notice" class="list__notice">
@@ -233,7 +245,7 @@
 </template>
 
 <script>
-import { deleteMessage, fetchEnvelopes, fetchThread, isPinned, looksLikeConversation, moveMessage, pinnedFilter, searchFilter, setJunk, syncMailbox } from '../api/mail.js'
+import { deleteMessage, fetchEnvelopes, fetchThread, isPinned, looksLikeConversation, moveMessage, pinnedFilter, searchFilter, setFlags, setJunk, syncMailbox } from '../api/mail.js'
 import { AS_TEXT } from '../l10nText.js'
 import logger from '../logger.js'
 import { recallList, recallSearch, rememberList, rememberSearch } from '../memory.js'
@@ -457,6 +469,13 @@ export default {
 		// In the junk folder, the same button says "not junk"
 		inJunk() {
 			return this.mailbox.databaseId === this.account?.junkMailboxId
+		},
+
+		// The read button marks the selection read while any of it is
+		// unread, and unread once all of it is read
+		marksRead() {
+			return this.selection.length === 0
+				|| this.envelopesWithIds(this.selection).some((envelope) => !envelope.flags.seen)
 		},
 
 		moveDestinations() {
@@ -1040,6 +1059,14 @@ export default {
 			}
 		},
 
+		// Every copy shown of these messages: in the list, among the pinned
+		// ones, and in the open conversations
+		envelopesWithIds(ids) {
+			const set = new Set(ids)
+			return [...this.envelopes, ...this.pinned, ...Object.values(this.threadChildren).flat()]
+				.filter((envelope) => set.has(envelope.databaseId))
+		},
+
 		wait(ms) {
 			return new Promise((resolve) => setTimeout(resolve, ms))
 		},
@@ -1093,6 +1120,28 @@ export default {
 				this.notice = junk
 					? this.n('mail', 'Could not move {count} message to junk', 'Could not move {count} messages to junk', failed, { count: failed })
 					: this.n('mail', 'Could not move {count} message to the inbox', 'Could not move {count} messages to the inbox', failed, { count: failed })
+				this.refresh()
+			}
+		},
+
+		// Read, or unread when all of them are read already. Shown at once;
+		// only the messages whose state changes are sent to Mail
+		async bulkRead() {
+			if (this.selection.length === 0) {
+				return
+			}
+			const seen = this.marksRead
+			const envelopes = this.envelopesWithIds(this.selection)
+			const ids = [...new Set(envelopes
+				.filter((envelope) => !!envelope.flags.seen !== seen)
+				.map((envelope) => envelope.databaseId))]
+			envelopes.forEach((envelope) => this.$set(envelope.flags, 'seen', seen))
+			this.exitSelection()
+			const failed = await this.runBulk(ids, (id) => setFlags(id, { seen }))
+			if (failed > 0) {
+				this.notice = seen
+					? this.n('mail', 'Could not mark {count} message as read', 'Could not mark {count} messages as read', failed, { count: failed })
+					: this.n('mail', 'Could not mark {count} message as unread', 'Could not mark {count} messages as unread', failed, { count: failed })
 				this.refresh()
 			}
 		},
@@ -1273,8 +1322,9 @@ export default {
 	top: 0;
 	z-index: 2;
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px;
+	gap: 4px 8px;
 	padding: 10px 12px;
 	background-color: var(--mob-bg);
 	border-bottom: 1px solid var(--mob-border);
@@ -1314,8 +1364,16 @@ export default {
 	cursor: pointer;
 	white-space: nowrap;
 }
-.selectbar__spacer {
-	flex: 1;
+.selectbar__lead,
+.selectbar__actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+/* At the right, on the first row or, when it does not fit, the second */
+.selectbar__actions {
+	gap: 4px;
+	margin-inline-start: auto;
 }
 .row-wrap {
 	position: relative;
