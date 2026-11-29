@@ -6,6 +6,15 @@
 
 All notable changes to Mail Mobile are listed here.
 
+## Unreleased
+
+- Print: 🖨️ on a message opens the phone's print screen with that
+  message alone, under a header with its subject, sender, recipients and
+  date. From there it can be printed or saved as a PDF. A long message
+  breaks across pages instead of stopping at the end of the first. The
+  copy that is printed cannot run scripts, like the message on screen.
+  Adapted from the full Mail app's own "Print message".
+
 ## 0.5.1 – 25 November 2026
 
 - The search box stays at the top of the list while the messages
