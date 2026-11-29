@@ -6,7 +6,7 @@
 
 All notable changes to Mail Mobile are listed here.
 
-## Unreleased
+## 0.6.0 – 28 November 2026
 
 - Print: 🖨️ on a message opens the phone's print screen with that
   message alone, under a header with its subject, sender, recipients and
