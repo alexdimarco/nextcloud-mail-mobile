@@ -24,6 +24,7 @@ What you can do on the phone page:
 - reply, reply all, forward, add Cc and Bcc, pick a sender address and a signature
 - add another address to send from, straight from the From list
 - attach files
+- print a message, or save it as a PDF, from the phone's own print screen
 - keep what you are writing: Back asks before discarding it, and a reload to sign in again brings it back
 - get a notification on your phone when new mail arrives in an inbox
 
@@ -108,6 +109,17 @@ Mail Mobile**, and in the Nextcloud app menu.
    work from the home-screen icon, not from inside Safari.
 3. Open the mailbox list (☰), tap **Enable notifications** and allow them.
 4. Tap **Send test notification** to check it works.
+
+**Print a message or save it as a PDF**
+
+Open the message and tap 🖨️. The phone's print screen opens with the
+message on its own: a header with the subject, sender, recipients and
+date, then the message as the page shows it. Print it from there, or save
+it as a PDF:
+
+- Android: choose **Save as PDF** as the printer, then tap the download button.
+- iPhone and iPad: tap the Share button at the top of the print screen,
+  then **Save to Files**.
 
 ## How it relates to the official Mail app
 
@@ -276,6 +288,7 @@ pass, builds the release tarball (`.github/workflows/release.yml`).
 | `src/api/mail.js` | every call to Mail's web addresses |
 | `src/api/push.js` | calls to this app's own notification routes |
 | `src/views/` | the phone screens (mailbox list, message list, reader, composer) |
+| `src/print.js` | prints one message on its own page (adapted from Mail's own print code) |
 | `src/sw.js` | the service worker that shows notifications |
 | `src/reauth.js` | sends you back to the phone page after signing in again |
 | `lib/Service/` | notifications: allowlist, server keys, sending |

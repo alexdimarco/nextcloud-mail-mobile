@@ -51,7 +51,7 @@
 				:src="frameUrl"
 				sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
 				:title="t('mail_mobile', 'Message body')"
-				@load="resizeFrame" />
+				@load="onFrameLoad" />
 			<!-- Plain-text mail: shown as text, never as HTML; links are found here -->
 			<PlainText v-else class="reader__plain" :parts="plainParts" />
 
@@ -89,6 +89,16 @@
 					@click="togglePinned">
 					<span class="reader__pin" aria-hidden="true">📌</span>
 				</button>
+				<!-- The phone's print screen, which can also save a PDF. An HTML
+				     message is printed as shown, so it waits for its frame. -->
+				<button
+					class="reader__action reader__action--icon reader__action--print"
+					:aria-label="t('mail_mobile', 'Print')"
+					:title="t('mail_mobile', 'Print or save as PDF')"
+					:disabled="printing || (message.hasHtmlBody && !frameLoaded)"
+					@click="print">
+					<span aria-hidden="true">🖨️</span>
+				</button>
 				<button class="reader__action" @click="markUnread">
 					{{ t('mail_mobile', 'Unread') }}
 				</button>
@@ -111,6 +121,7 @@
 import { createPinnedTag, deleteMessage, fetchMessage, htmlBodyUrl, isPinned, PINNED_LABEL, PINNED_TAG_NAME, setFlags, setJunk, setPinned } from '../api/mail.js'
 import logger from '../logger.js'
 import { recallMessage, rememberMessage } from '../memory.js'
+import { printMessage, removePrintFrame } from '../print.js'
 import { accountFor, findMailbox, store } from '../store.js'
 
 // Web addresses and email addresses in plain text. Trailing punctuation
@@ -229,6 +240,9 @@ export default {
 			pinned: isPinned(listed),
 			pinning: false,
 			movingJunk: false,
+			// The HTML body's frame has its content, so it can be printed
+			frameLoaded: false,
+			printing: false,
 			// Why the last action did not work
 			notice: null,
 		}
@@ -319,6 +333,7 @@ export default {
 
 	beforeDestroy() {
 		window.removeEventListener('resize', this.resizeFrame)
+		removePrintFrame()
 	},
 
 	methods: {
@@ -363,6 +378,11 @@ export default {
 		retry() {
 			this.error = null
 			this.load()
+		},
+
+		onFrameLoad() {
+			this.frameLoaded = true
+			this.resizeFrame()
 		},
 
 		resizeFrame() {
@@ -617,6 +637,24 @@ export default {
 					: this.t('mail_mobile', 'Could not move the message to the inbox.')
 			} finally {
 				this.movingJunk = false
+			}
+		},
+
+		// The message alone, with a header, on the phone's print screen
+		async print() {
+			if (this.printing) {
+				return
+			}
+			this.printing = true
+			this.notice = null
+			try {
+				const body = this.message.hasHtmlBody ? this.$refs.frame : this.$el.querySelector('.reader__plain')
+				await printMessage(this.message, body)
+			} catch (error) {
+				logger.error('could not print message', error)
+				this.notice = this.t('mail_mobile', 'Could not print the message.')
+			} finally {
+				this.printing = false
 			}
 		},
 

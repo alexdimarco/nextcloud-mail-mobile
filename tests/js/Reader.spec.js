@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { shallowMount } from '@vue/test-utils'
+import { mount, shallowMount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Reader from '../../src/views/Reader.vue'
 import { forgetEverything, recallMessage } from '../../src/memory.js'
@@ -37,6 +37,11 @@ vi.mock('../../src/api/mail.js', () => ({
 	isPinned: (envelope) => !!envelope?.tags?.$pinned,
 	PINNED_LABEL: '$pinned',
 	PINNED_TAG_NAME: 'Pinned',
+}))
+
+vi.mock('../../src/print.js', () => ({
+	printMessage: vi.fn(),
+	removePrintFrame: vi.fn(),
 }))
 
 // The message's account; the junk tests give it a junk folder
@@ -553,5 +558,100 @@ describe('mobile Reader pin', () => {
 		await settle(wrapper)
 
 		expect(other.tags).toEqual([])
+	})
+})
+
+describe('mobile Reader print', () => {
+	let printing
+
+	async function open(overrides = {}) {
+		const api = await import('../../src/api/mail.js')
+		api.fetchMessage.mockResolvedValue({ ...message, ...overrides })
+		const wrapper = mount(Reader, { propsData: { messageId: 9 }, mocks: l10nMocks })
+		await settle(wrapper)
+		return wrapper
+	}
+
+	async function settle(wrapper) {
+		for (let i = 0; i < 4; i++) {
+			await wrapper.vm.$nextTick()
+		}
+	}
+
+	function printButton(wrapper) {
+		return wrapper.find('.reader__action--print')
+	}
+
+	beforeEach(async () => {
+		forgetEverything()
+		printing = await import('../../src/print.js')
+		printing.printMessage.mockReset()
+		printing.printMessage.mockResolvedValue(undefined)
+		printing.removePrintFrame.mockReset()
+	})
+
+	it('waits for an HTML message\'s frame, then prints the message as shown', async () => {
+		const wrapper = await open()
+		expect(printButton(wrapper).attributes('aria-label')).toBe('Print')
+		expect(printButton(wrapper).attributes('title')).toBe('Print or save as PDF')
+		expect(printButton(wrapper).attributes('disabled')).toBeDefined()
+
+		await wrapper.find('iframe').trigger('load')
+		expect(printButton(wrapper).attributes('disabled')).toBeUndefined()
+		await printButton(wrapper).trigger('click')
+		await settle(wrapper)
+
+		expect(printing.printMessage).toHaveBeenCalledTimes(1)
+		const [printed, body] = printing.printMessage.mock.calls[0]
+		expect(printed).toMatchObject({ subject: 'Quarterly numbers', dateInt: 1700000000 })
+		expect(body).toBe(wrapper.find('iframe').element)
+	})
+
+	it('prints a plain-text message from the text shown', async () => {
+		const wrapper = await open({ hasHtmlBody: false, body: 'Numbers attached' })
+		expect(printButton(wrapper).attributes('disabled')).toBeUndefined()
+
+		await printButton(wrapper).trigger('click')
+		await settle(wrapper)
+
+		const [, body] = printing.printMessage.mock.calls[0]
+		expect(body).toBe(wrapper.find('.reader__plain').element)
+		expect(body.textContent).toBe('Numbers attached')
+	})
+
+	it('says so when the print screen cannot be opened', async () => {
+		printing.printMessage.mockRejectedValueOnce(new Error('print blocked'))
+		const wrapper = await open({ hasHtmlBody: false, body: 'Numbers attached' })
+
+		await printButton(wrapper).trigger('click')
+		await settle(wrapper)
+
+		expect(wrapper.find('.reader__notice').text()).toBe('Could not print the message.')
+		expect(printButton(wrapper).attributes('disabled')).toBeUndefined()
+	})
+
+	it('ignores a second tap while the print is being prepared', async () => {
+		let finish
+		printing.printMessage.mockReturnValueOnce(new Promise((resolve) => {
+			finish = resolve
+		}))
+		const wrapper = await open({ hasHtmlBody: false, body: 'Numbers attached' })
+
+		await printButton(wrapper).trigger('click')
+		expect(printButton(wrapper).attributes('disabled')).toBeDefined()
+		wrapper.vm.print()
+		finish()
+		await settle(wrapper)
+
+		expect(printing.printMessage).toHaveBeenCalledTimes(1)
+		expect(printButton(wrapper).attributes('disabled')).toBeUndefined()
+	})
+
+	it('removes the print frame when the message is left', async () => {
+		const wrapper = await open()
+
+		wrapper.destroy()
+
+		expect(printing.removePrintFrame).toHaveBeenCalledTimes(1)
 	})
 })
