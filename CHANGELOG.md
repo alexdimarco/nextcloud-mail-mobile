@@ -6,7 +6,7 @@
 
 All notable changes to Mail Mobile are listed here.
 
-## Unreleased
+## 0.6.1 – 30 November 2026
 
 - Print on iPhone and iPad: in the app opened from the home-screen icon,
   🖨️ did nothing, because iOS ignores printing there. It now opens the
