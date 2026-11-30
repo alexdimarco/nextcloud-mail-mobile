@@ -26,6 +26,19 @@ export const PRINT_FRAME_SANDBOX = 'allow-same-origin allow-modals'
 // How long to wait for the message's images before printing without them
 export const IMAGE_WAIT_MS = 10_000
 
+// iPhone and iPad ignore print() in a web app opened from the home-screen
+// icon: no print screen, no error. Safari prints, so the app hands the
+// message to Safari instead. "x-safari-https://" is how a page asks iOS to
+// open an address in Safari. Apple does not document it; it is reported to
+// work on iOS 15, 17 and later, not on iOS 16, and there is none for http.
+const SAFARI_PREFIX = 'x-safari-https://'
+// The start-up parameter that opens a message and prints it, as
+// "?print=<folder>/<message>". A query rather than the part after "#",
+// so it survives Nextcloud's sign-in page if Safari is not signed in.
+export const PRINT_PARAM = 'print'
+// How long to wait for Safari to take over before saying it did not
+export const SAFARI_WAIT_MS = 2500
+
 const PAGE_MARGIN = '15mm'
 
 // Off the screen rather than hidden: a frame that is not shown has no
@@ -225,6 +238,92 @@ export async function waitForImages(root, limit = IMAGE_WAIT_MS) {
 	const settled = await Promise.race([done, expired])
 	clearTimeout(timer)
 	return settled
+}
+
+/**
+ * Whether print() does nothing here: in a web app opened from the
+ * home-screen icon of an iPhone or iPad. An iPad says it is a Mac, with a
+ * touch screen.
+ *
+ * @param {Navigator} [nav] the browser's navigator
+ * @return {boolean} true in the iPhone or iPad home-screen app
+ */
+export function printIsIgnored(nav = window.navigator) {
+	const ios = /iPad|iPhone|iPod/.test(nav.userAgent)
+		|| (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1)
+	return ios && nav.standalone === true
+}
+
+/**
+ * The address that opens this page in Safari on one message, to print it.
+ *
+ * @param {string} href this page's address
+ * @param {number} mailboxId the message's folder
+ * @param {number} messageId the message
+ * @return {string|null} the address, or null when the page is not on https
+ */
+export function safariPrintAddress(href, mailboxId, messageId) {
+	const url = new URL(href)
+	if (url.protocol !== 'https:') {
+		return null
+	}
+	const search = new URLSearchParams({ [PRINT_PARAM]: `${mailboxId}/${messageId}` })
+	return `${SAFARI_PREFIX}${url.host}${url.pathname}?${search}`
+}
+
+/**
+ * The message a page was opened to print, from safariPrintAddress()
+ *
+ * @param {string} href the page's address
+ * @return {{mailboxId: number, messageId: number}|null} the message, or null
+ */
+export function printRequest(href) {
+	let url
+	try {
+		url = new URL(href)
+	} catch {
+		return null
+	}
+	const match = /^(\d+)\/(\d+)$/.exec(url.searchParams.get(PRINT_PARAM) ?? '')
+	return match ? { mailboxId: Number(match[1]), messageId: Number(match[2]) } : null
+}
+
+/**
+ * @param {string} address where this page goes; iOS gives an
+ *     "x-safari-https://" address to Safari and this page stays
+ */
+function openAddress(address) {
+	window.location.href = address
+}
+
+/**
+ * Ask iOS to open an address in Safari. It must be called straight from
+ * the tap. When Safari takes over, this page goes to the background.
+ *
+ * @param {string} address from safariPrintAddress()
+ * @param {object} [options] for the tests
+ * @param {(address: string) => void} [options.open] how the address is opened
+ * @param {number} [options.wait] how long to wait for Safari, in milliseconds
+ * @return {Promise<boolean>} whether this page went to the background in time
+ */
+export function handToSafari(address, { open = openAddress, wait = SAFARI_WAIT_MS } = {}) {
+	return new Promise((resolve) => {
+		const hidden = () => document.visibilityState === 'hidden'
+		// Ends the wait: stops listening and the timer
+		const done = new AbortController()
+		const finish = (left) => {
+			done.abort()
+			resolve(left)
+		}
+		document.addEventListener('visibilitychange', () => {
+			if (hidden()) {
+				finish(true)
+			}
+		}, { signal: done.signal })
+		const timer = setTimeout(() => finish(hidden()), wait)
+		done.signal.addEventListener('abort', () => clearTimeout(timer))
+		open(address)
+	})
 }
 
 /**

@@ -42,6 +42,9 @@ vi.mock('../../src/api/mail.js', () => ({
 vi.mock('../../src/print.js', () => ({
 	printMessage: vi.fn(),
 	removePrintFrame: vi.fn(),
+	printIsIgnored: vi.fn(() => false),
+	safariPrintAddress: vi.fn(),
+	handToSafari: vi.fn(),
 }))
 
 // The message's account; the junk tests give it a junk folder
@@ -61,6 +64,7 @@ vi.mock('../../src/store.js', () => ({
 		currentEnvelope: null,
 		authError: null,
 		offline: false,
+		printOnOpen: null,
 	},
 	accountFor: () => accountMock,
 	findMailbox: () => ({ databaseId: 2, accountId: 1 }),
@@ -588,6 +592,14 @@ describe('mobile Reader print', () => {
 		printing.printMessage.mockReset()
 		printing.printMessage.mockResolvedValue(undefined)
 		printing.removePrintFrame.mockReset()
+		printing.printIsIgnored.mockReset()
+		printing.printIsIgnored.mockReturnValue(false)
+		printing.safariPrintAddress.mockReset()
+		printing.safariPrintAddress.mockReturnValue('x-safari-https://cloud.example/apps/mail_mobile/?print=2%2F9')
+		printing.handToSafari.mockReset()
+		printing.handToSafari.mockResolvedValue(true)
+		const { store } = await import('../../src/store.js')
+		store.printOnOpen = null
 	})
 
 	it('waits for an HTML message\'s frame, then prints the message as shown', async () => {
@@ -653,5 +665,90 @@ describe('mobile Reader print', () => {
 		wrapper.destroy()
 
 		expect(printing.removePrintFrame).toHaveBeenCalledTimes(1)
+	})
+
+	describe('in the iPhone home-screen app, where iOS ignores printing', () => {
+		beforeEach(() => {
+			printing.printIsIgnored.mockReturnValue(true)
+		})
+
+		it('hands the message to Safari straight from the tap, and does not print here', async () => {
+			const wrapper = await open()
+			await wrapper.find('iframe').trigger('load')
+
+			// Nothing may wait first: iOS opens Safari only straight from a tap
+			printButton(wrapper).element.click()
+			expect(printing.handToSafari).toHaveBeenCalledWith('x-safari-https://cloud.example/apps/mail_mobile/?print=2%2F9')
+			await settle(wrapper)
+
+			expect(printing.safariPrintAddress).toHaveBeenCalledWith(window.location.href, 2, 9)
+			expect(printing.printMessage).not.toHaveBeenCalled()
+			expect(wrapper.find('.reader__notice').exists()).toBe(false)
+			expect(printButton(wrapper).attributes('disabled')).toBeUndefined()
+		})
+
+		it('says how to print when Safari did not open', async () => {
+			printing.handToSafari.mockResolvedValue(false)
+			const wrapper = await open({ hasHtmlBody: false, body: 'Numbers attached' })
+
+			await printButton(wrapper).trigger('click')
+			await settle(wrapper)
+
+			expect(wrapper.find('.reader__notice').text())
+				.toBe('The home-screen app cannot print on iPhone or iPad. Open this message in Safari to print it or save it as a PDF.')
+		})
+
+		it('says the same on a server without https, which Safari cannot be handed', async () => {
+			printing.safariPrintAddress.mockReturnValue(null)
+			const wrapper = await open({ hasHtmlBody: false, body: 'Numbers attached' })
+
+			await printButton(wrapper).trigger('click')
+			await settle(wrapper)
+
+			expect(printing.handToSafari).not.toHaveBeenCalled()
+			expect(wrapper.find('.reader__notice').text()).toContain('Open this message in Safari')
+		})
+	})
+
+	describe('opened in Safari to print the message', () => {
+		it('prints once the message is shown, and only once', async () => {
+			const { store } = await import('../../src/store.js')
+			store.printOnOpen = 9
+			const wrapper = await open()
+			expect(printing.printMessage).not.toHaveBeenCalled()
+
+			await wrapper.find('iframe').trigger('load')
+			await settle(wrapper)
+			expect(printing.printMessage).toHaveBeenCalledTimes(1)
+			expect(printing.printMessage.mock.calls[0][1]).toBe(wrapper.find('iframe').element)
+			expect(store.printOnOpen).toBe(null)
+
+			// The frame loading again (a refresh) does not print again
+			await wrapper.find('iframe').trigger('load')
+			await settle(wrapper)
+			expect(printing.printMessage).toHaveBeenCalledTimes(1)
+		})
+
+		it('prints a plain-text message as soon as it is shown', async () => {
+			const { store } = await import('../../src/store.js')
+			store.printOnOpen = 9
+			const wrapper = await open({ hasHtmlBody: false, body: 'Numbers attached' })
+			await settle(wrapper)
+
+			expect(printing.printMessage).toHaveBeenCalledTimes(1)
+			expect(printing.printMessage.mock.calls[0][1]).toBe(wrapper.find('.reader__plain').element)
+		})
+
+		it('does not print a different message', async () => {
+			const { store } = await import('../../src/store.js')
+			store.printOnOpen = 10
+			const wrapper = await open()
+
+			await wrapper.find('iframe').trigger('load')
+			await settle(wrapper)
+
+			expect(printing.printMessage).not.toHaveBeenCalled()
+			expect(store.printOnOpen).toBe(10)
+		})
 	})
 })

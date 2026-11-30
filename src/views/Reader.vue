@@ -121,7 +121,7 @@
 import { createPinnedTag, deleteMessage, fetchMessage, htmlBodyUrl, isPinned, PINNED_LABEL, PINNED_TAG_NAME, setFlags, setJunk, setPinned } from '../api/mail.js'
 import logger from '../logger.js'
 import { recallMessage, rememberMessage } from '../memory.js'
-import { printMessage, removePrintFrame } from '../print.js'
+import { handToSafari, printIsIgnored, printMessage, removePrintFrame, safariPrintAddress } from '../print.js'
 import { accountFor, findMailbox, store } from '../store.js'
 
 // Web addresses and email addresses in plain text. Trailing punctuation
@@ -318,11 +318,28 @@ export default {
 			const recipients = this.replyAllRecipients()
 			return recipients.to.length + recipients.cc.length > 1
 		},
+
+		// Shown, and an HTML message's frame has its content
+		readyToPrint() {
+			return !!this.message && (!this.message.hasHtmlBody || this.frameLoaded)
+		},
 	},
 
 	watch: {
 		refreshTick() {
 			this.retry()
+		},
+
+		// Opened by the home-screen app to print this message: print it
+		// once it is shown, once
+		readyToPrint: {
+			immediate: true,
+			handler(ready) {
+				if (ready && this.store.printOnOpen === this.messageId) {
+					this.store.printOnOpen = null
+					this.$nextTick(() => this.print())
+				}
+			},
 		},
 	},
 
@@ -648,6 +665,12 @@ export default {
 			this.printing = true
 			this.notice = null
 			try {
+				if (printIsIgnored()) {
+					// Nothing may wait before this: iOS opens Safari only
+					// straight from the tap
+					await this.printInSafari()
+					return
+				}
 				const body = this.message.hasHtmlBody ? this.$refs.frame : this.$el.querySelector('.reader__plain')
 				await printMessage(this.message, body)
 			} catch (error) {
@@ -655,6 +678,15 @@ export default {
 				this.notice = this.t('mail_mobile', 'Could not print the message.')
 			} finally {
 				this.printing = false
+			}
+		},
+
+		// iPhone and iPad cannot print from the home-screen app: Safari opens
+		// this message and its print screen. Safari keeps its own sign-in.
+		async printInSafari() {
+			const address = safariPrintAddress(window.location.href, this.message.mailboxId, this.messageId)
+			if (!address || !(await handToSafari(address))) {
+				this.notice = this.t('mail_mobile', 'The home-screen app cannot print on iPhone or iPad. Open this message in Safari to print it or save it as a PDF.')
 			}
 		},
 

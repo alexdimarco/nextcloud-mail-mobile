@@ -487,3 +487,55 @@ describe('mobile App refresh button', () => {
 		expect(wrapper.vm.refreshTick).toBe(0)
 	})
 })
+
+describe('mobile App opened in Safari to print a message', () => {
+	// What the iPhone home-screen app hands to Safari (src/print.js)
+	const PRINT_ADDRESS = '/apps/mail_mobile/?print=5%2F99'
+
+	beforeEach(() => {
+		vi.restoreAllMocks()
+		storeMock.accounts = []
+		storeMock.printOnOpen = null
+	})
+
+	afterEach(() => {
+		window.history.replaceState(null, '', '/')
+	})
+
+	it('opens the message and asks for it to be printed, once', async () => {
+		window.history.replaceState(null, '', PRINT_ADDRESS)
+		const wrapper = mountApp()
+
+		expect(wrapper.vm.route).toEqual({ view: 'message', params: ['5', '99'] })
+		expect(storeMock.printOnOpen).toBe(99)
+		// The request leaves the address: a reload does not print again
+		expect(window.location.search).toBe('')
+		expect(window.location.hash).toBe('#/msg/5/99')
+
+		// Nothing came before it in this page: back goes to the folder
+		await wrapper.find('button[aria-label="Back"]').trigger('click')
+		expect(window.location.hash).toBe('#/box/5')
+	})
+
+	it('ignores a print address that does not name one message', () => {
+		window.history.replaceState(null, '', '/apps/mail_mobile/?print=5%2F99%2F1')
+		const wrapper = mountApp()
+
+		expect(wrapper.vm.route.view).toBe('list')
+		expect(storeMock.printOnOpen).toBe(null)
+	})
+
+	it('only opens the message in the home-screen app, which cannot print', () => {
+		vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 27_1 like Mac OS X)')
+		Object.defineProperty(window.navigator, 'standalone', { value: true, configurable: true })
+		try {
+			window.history.replaceState(null, '', PRINT_ADDRESS)
+			const wrapper = mountApp()
+
+			expect(wrapper.vm.route).toEqual({ view: 'message', params: ['5', '99'] })
+			expect(storeMock.printOnOpen).toBe(null)
+		} finally {
+			delete window.navigator.standalone
+		}
+	})
+})

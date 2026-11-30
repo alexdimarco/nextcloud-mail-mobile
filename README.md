@@ -122,6 +122,13 @@ it as a PDF:
 - iPhone and iPad: tap the Share button at the top of the print screen,
   then **Save to Files**.
 
+On iPhone and iPad, the app opened from the home-screen icon cannot print:
+iOS ignores it there. So 🖨️ opens the message in Safari instead, and
+Safari shows the print screen. Safari keeps its own sign-in, so sign in to
+Nextcloud in Safari once. If the print screen does not open by itself, tap
+🖨️ again in Safari. Where iOS does not open Safari (iOS 16, or a server
+without https), the app says to open the message in Safari yourself.
+
 ## How it relates to the official Mail app
 
 - Mail Mobile uses **your Mail accounts exactly as Mail has them**. To add an
