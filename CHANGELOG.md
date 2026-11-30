@@ -6,6 +6,14 @@
 
 All notable changes to Mail Mobile are listed here.
 
+## Unreleased
+
+- Print on iPhone and iPad: in the app opened from the home-screen icon,
+  🖨️ did nothing, because iOS ignores printing there. It now opens the
+  message in Safari, which shows the print screen. Safari keeps its own
+  sign-in to Nextcloud. Where iOS does not open Safari (iOS 16, or a server
+  without https), the app says to open the message in Safari.
+
 ## 0.6.0 – 28 November 2026
 
 - Print: 🖨️ on a message opens the phone's print screen with that
@@ -14,6 +22,8 @@ All notable changes to Mail Mobile are listed here.
   breaks across pages instead of stopping at the end of the first. The
   copy that is printed cannot run scripts, like the message on screen.
   Adapted from the full Mail app's own "Print message".
+  (Correction, 30 November 2026: on iPhone and iPad this did nothing in
+  the app opened from the home-screen icon. Fixed in the next version.)
 - Mark as read: in select mode, 📭 marks the selected messages read. When
   all of them are read already, the same button shows 📬 and marks them
   unread. On a narrow phone the select bar's buttons move to a second

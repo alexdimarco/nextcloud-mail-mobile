@@ -64,6 +64,9 @@ export const store = Vue.observable({
 	// already opened from a home-screen icon?
 	isStandalone: window.matchMedia?.('(display-mode: standalone)')?.matches
 		|| window.navigator.standalone === true,
+	// the message this page was opened to print (from the iPhone home-screen
+	// app, which cannot print): printed once it is shown, then cleared
+	printOnOpen: null,
 })
 
 /**

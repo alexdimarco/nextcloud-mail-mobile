@@ -208,6 +208,7 @@ import { signInAgain } from './api/mail.js'
 import { takeDraft } from './draft.js'
 import { AS_TEXT } from './l10nText.js'
 import { forgetMessage, rememberSearch } from './memory.js'
+import { PRINT_PARAM, printIsIgnored, printRequest } from './print.js'
 import { defaultMailbox, findMailbox, loadAccounts, store } from './store.js'
 
 // The refresh button turns at least this long, so a quick check is seen
@@ -288,6 +289,8 @@ export default {
 			store.composerPrefill = { kept }
 			this.go('#/compose')
 			this.route = this.parseHash()
+		} else {
+			this.openPrintRequest()
 		}
 	},
 
@@ -300,6 +303,26 @@ export default {
 
 	methods: {
 		signInAgain,
+
+		// Opened in Safari by the iPhone home-screen app, which cannot print:
+		// show the message and print it. The request leaves the address, so
+		// a reload does not print again.
+		openPrintRequest() {
+			const request = printRequest(window.location.href)
+			if (!request) {
+				return
+			}
+			const url = new URL(window.location.href)
+			url.searchParams.delete(PRINT_PARAM)
+			url.hash = `#/msg/${request.mailboxId}/${request.messageId}`
+			window.history.replaceState(null, '', url.href)
+			this.route = this.parseHash()
+			// Opened in the home-screen app after all: it would only hand the
+			// message to Safari again
+			if (!printIsIgnored()) {
+				store.printOnOpen = request.messageId
+			}
+		},
 
 		parseHash() {
 			const parts = window.location.hash.replace(/^#\/?/, '').split('/')
