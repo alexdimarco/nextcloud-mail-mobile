@@ -6,7 +6,7 @@
 
 All notable changes to Mail Mobile are listed here.
 
-## Unreleased
+## 0.6.2 – 9 December 2026
 
 - Attachments on iPhone and iPad: in the app opened from the home-screen
   icon, tapping 📎 failed to open or download the file, because iOS
