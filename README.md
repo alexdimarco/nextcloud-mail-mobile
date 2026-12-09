@@ -24,7 +24,7 @@ What you can do on the phone page:
 - pin a message to the top of its folder (it carries a "Pinned" tag, which the full Mail app shows too)
 - reply, reply all, forward, add Cc and Bcc, pick a sender address and a signature
 - add another address to send from, straight from the From list
-- attach files
+- attach files, and open or download the ones you receive
 - print a message, or save it as a PDF, from the phone's own print screen
 - keep what you are writing: Back asks before discarding it, and a reload to sign in again brings it back
 - get a notification on your phone when new mail arrives in an inbox
@@ -128,6 +128,18 @@ Safari shows the print screen. Safari keeps its own sign-in, so sign in to
 Nextcloud in Safari once. If the print screen does not open by itself, tap
 🖨️ again in Safari. Where iOS does not open Safari (iOS 16, or a server
 without https), the app says to open the message in Safari yourself.
+
+**Open or download an attachment**
+
+Tap the 📎 with the file's name, above the message. The phone opens the
+file or offers to download it.
+
+On iPhone and iPad, the app opened from the home-screen icon cannot
+download files. So 📎 opens the attachment in Safari instead, which
+shows it or offers to download it.
+As with printing, Safari keeps its own sign-in, and where iOS does not
+open Safari (iOS 16, or a server without https), the app says to open the
+message in Safari yourself.
 
 ## How it relates to the official Mail app
 
