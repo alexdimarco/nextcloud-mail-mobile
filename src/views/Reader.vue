@@ -34,7 +34,8 @@
 					class="reader__attachment"
 					:href="attachment.downloadUrl"
 					target="_blank"
-					rel="noopener">
+					rel="noopener"
+					@click="openAttachment($event, attachment)">
 					📎 {{ attachment.fileName }}
 					<span class="reader__attachment-size">{{ humanSize(attachment.size) }}</span>
 				</a>
@@ -121,7 +122,8 @@
 import { createPinnedTag, deleteMessage, fetchMessage, htmlBodyUrl, isPinned, PINNED_LABEL, PINNED_TAG_NAME, setFlags, setJunk, setPinned } from '../api/mail.js'
 import logger from '../logger.js'
 import { recallMessage, rememberMessage } from '../memory.js'
-import { handToSafari, printIsIgnored, printMessage, removePrintFrame, safariPrintAddress } from '../print.js'
+import { printMessage, removePrintFrame, safariPrintAddress } from '../print.js'
+import { handToSafari, inIosHomeScreenApp, safariAddress } from '../safari.js'
 import { accountFor, findMailbox, store } from '../store.js'
 
 // Web addresses and email addresses in plain text. Trailing punctuation
@@ -665,7 +667,7 @@ export default {
 			this.printing = true
 			this.notice = null
 			try {
-				if (printIsIgnored()) {
+				if (inIosHomeScreenApp()) {
 					// Nothing may wait before this: iOS opens Safari only
 					// straight from the tap
 					await this.printInSafari()
@@ -687,6 +689,23 @@ export default {
 			const address = safariPrintAddress(window.location.href, this.message.mailboxId, this.messageId)
 			if (!address || !(await handToSafari(address))) {
 				this.notice = this.t('mail_mobile', 'The home-screen app cannot print on iPhone or iPad. Open this message in Safari to print it or save it as a PDF.')
+			}
+		},
+
+		// iPhone and iPad cannot download a file in the home-screen app, so
+		// Safari opens the attachment instead. Everywhere else the link
+		// opens it as usual.
+		async openAttachment(event, attachment) {
+			if (!inIosHomeScreenApp()) {
+				return
+			}
+			// Nothing may wait before handToSafari(): iOS opens Safari only
+			// straight from the tap
+			event.preventDefault()
+			this.notice = null
+			const address = safariAddress(attachment.downloadUrl)
+			if (!address || !(await handToSafari(address))) {
+				this.notice = this.t('mail_mobile', 'The home-screen app cannot open attachments on iPhone or iPad. Open this message in Safari to open or save them.')
 			}
 		},
 

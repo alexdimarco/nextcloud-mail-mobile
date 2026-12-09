@@ -22,7 +22,7 @@ const message = {
 	body: '<p>Numbers</p><img src="https://cloud.example/apps/mail/img/1" data-cid="logo@example">',
 	hasHtmlBody: true,
 	dateInt: 1700000000,
-	attachments: [{ id: '2', fileName: 'q.pdf', size: 1024 }],
+	attachments: [{ id: '2', fileName: 'q.pdf', size: 1024, downloadUrl: 'https://cloud.example/index.php/apps/mail/api/messages/9/attachment/2' }],
 	inlineAttachments: [{ id: '3', fileName: 'logo.png', size: 512, cid: 'logo@example' }],
 }
 
@@ -42,8 +42,12 @@ vi.mock('../../src/api/mail.js', () => ({
 vi.mock('../../src/print.js', () => ({
 	printMessage: vi.fn(),
 	removePrintFrame: vi.fn(),
-	printIsIgnored: vi.fn(() => false),
 	safariPrintAddress: vi.fn(),
+}))
+
+vi.mock('../../src/safari.js', () => ({
+	inIosHomeScreenApp: vi.fn(() => false),
+	safariAddress: vi.fn(),
 	handToSafari: vi.fn(),
 }))
 
@@ -567,6 +571,7 @@ describe('mobile Reader pin', () => {
 
 describe('mobile Reader print', () => {
 	let printing
+	let safari
 
 	async function open(overrides = {}) {
 		const api = await import('../../src/api/mail.js')
@@ -592,12 +597,13 @@ describe('mobile Reader print', () => {
 		printing.printMessage.mockReset()
 		printing.printMessage.mockResolvedValue(undefined)
 		printing.removePrintFrame.mockReset()
-		printing.printIsIgnored.mockReset()
-		printing.printIsIgnored.mockReturnValue(false)
 		printing.safariPrintAddress.mockReset()
 		printing.safariPrintAddress.mockReturnValue('x-safari-https://cloud.example/apps/mail_mobile/?print=2%2F9')
-		printing.handToSafari.mockReset()
-		printing.handToSafari.mockResolvedValue(true)
+		safari = await import('../../src/safari.js')
+		safari.inIosHomeScreenApp.mockReset()
+		safari.inIosHomeScreenApp.mockReturnValue(false)
+		safari.handToSafari.mockReset()
+		safari.handToSafari.mockResolvedValue(true)
 		const { store } = await import('../../src/store.js')
 		store.printOnOpen = null
 	})
@@ -669,7 +675,7 @@ describe('mobile Reader print', () => {
 
 	describe('in the iPhone home-screen app, where iOS ignores printing', () => {
 		beforeEach(() => {
-			printing.printIsIgnored.mockReturnValue(true)
+			safari.inIosHomeScreenApp.mockReturnValue(true)
 		})
 
 		it('hands the message to Safari straight from the tap, and does not print here', async () => {
@@ -678,7 +684,7 @@ describe('mobile Reader print', () => {
 
 			// Nothing may wait first: iOS opens Safari only straight from a tap
 			printButton(wrapper).element.click()
-			expect(printing.handToSafari).toHaveBeenCalledWith('x-safari-https://cloud.example/apps/mail_mobile/?print=2%2F9')
+			expect(safari.handToSafari).toHaveBeenCalledWith('x-safari-https://cloud.example/apps/mail_mobile/?print=2%2F9')
 			await settle(wrapper)
 
 			expect(printing.safariPrintAddress).toHaveBeenCalledWith(window.location.href, 2, 9)
@@ -688,7 +694,7 @@ describe('mobile Reader print', () => {
 		})
 
 		it('says how to print when Safari did not open', async () => {
-			printing.handToSafari.mockResolvedValue(false)
+			safari.handToSafari.mockResolvedValue(false)
 			const wrapper = await open({ hasHtmlBody: false, body: 'Numbers attached' })
 
 			await printButton(wrapper).trigger('click')
@@ -705,7 +711,7 @@ describe('mobile Reader print', () => {
 			await printButton(wrapper).trigger('click')
 			await settle(wrapper)
 
-			expect(printing.handToSafari).not.toHaveBeenCalled()
+			expect(safari.handToSafari).not.toHaveBeenCalled()
 			expect(wrapper.find('.reader__notice').text()).toContain('Open this message in Safari')
 		})
 	})
@@ -749,6 +755,112 @@ describe('mobile Reader print', () => {
 
 			expect(printing.printMessage).not.toHaveBeenCalled()
 			expect(store.printOnOpen).toBe(10)
+		})
+	})
+})
+
+describe('mobile Reader attachments', () => {
+	const DOWNLOAD = 'https://cloud.example/index.php/apps/mail/api/messages/9/attachment/2'
+	let safari
+
+	async function open() {
+		const api = await import('../../src/api/mail.js')
+		api.fetchMessage.mockResolvedValue({ ...message })
+		const wrapper = mount(Reader, { propsData: { messageId: 9 }, mocks: l10nMocks, attachTo: document.body })
+		await settle(wrapper)
+		return wrapper
+	}
+
+	async function settle(wrapper) {
+		for (let i = 0; i < 4; i++) {
+			await wrapper.vm.$nextTick()
+		}
+	}
+
+	// Taps the attachment; says whether the link was left to open it.
+	// jsdom cannot open a link, so the tap is stopped after the reader saw it.
+	function tap(wrapper) {
+		const link = wrapper.find('.reader__attachment').element
+		let leftToLink
+		const after = (event) => {
+			leftToLink = !event.defaultPrevented
+			event.preventDefault()
+		}
+		window.addEventListener('click', after)
+		link.click()
+		window.removeEventListener('click', after)
+		return leftToLink
+	}
+
+	beforeEach(async () => {
+		forgetEverything()
+		safari = await import('../../src/safari.js')
+		safari.inIosHomeScreenApp.mockReset()
+		safari.inIosHomeScreenApp.mockReturnValue(false)
+		safari.safariAddress.mockReset()
+		safari.safariAddress.mockReturnValue(`x-safari-https://${DOWNLOAD.slice('https://'.length)}`)
+		safari.handToSafari.mockReset()
+		safari.handToSafari.mockResolvedValue(true)
+	})
+
+	it('links each attachment to Mail\'s download', async () => {
+		const wrapper = await open()
+
+		const link = wrapper.find('.reader__attachment')
+		expect(link.attributes('href')).toBe(DOWNLOAD)
+		expect(link.text()).toContain('q.pdf')
+		wrapper.destroy()
+	})
+
+	it('lets the link open the attachment outside the iPhone home-screen app', async () => {
+		const wrapper = await open()
+
+		expect(tap(wrapper)).toBe(true)
+
+		expect(safari.handToSafari).not.toHaveBeenCalled()
+		wrapper.destroy()
+	})
+
+	describe('in the iPhone home-screen app, which cannot download a file', () => {
+		beforeEach(() => {
+			safari.inIosHomeScreenApp.mockReturnValue(true)
+		})
+
+		it('hands the attachment to Safari straight from the tap', async () => {
+			const wrapper = await open()
+
+			// Nothing may wait first: iOS opens Safari only straight from a tap
+			expect(tap(wrapper)).toBe(false)
+			expect(safari.safariAddress).toHaveBeenCalledWith(DOWNLOAD)
+			expect(safari.handToSafari).toHaveBeenCalledWith('x-safari-https://cloud.example/index.php/apps/mail/api/messages/9/attachment/2')
+			await settle(wrapper)
+
+			expect(wrapper.find('.reader__notice').exists()).toBe(false)
+			wrapper.destroy()
+		})
+
+		it('says how to open it when Safari did not open', async () => {
+			safari.handToSafari.mockResolvedValue(false)
+			const wrapper = await open()
+
+			tap(wrapper)
+			await settle(wrapper)
+
+			expect(wrapper.find('.reader__notice').text())
+				.toBe('The home-screen app cannot open attachments on iPhone or iPad. Open this message in Safari to open or save them.')
+			wrapper.destroy()
+		})
+
+		it('says the same on a server without https, which Safari cannot be handed', async () => {
+			safari.safariAddress.mockReturnValue(null)
+			const wrapper = await open()
+
+			tap(wrapper)
+			await settle(wrapper)
+
+			expect(safari.handToSafari).not.toHaveBeenCalled()
+			expect(wrapper.find('.reader__notice').text()).toContain('Open this message in Safari')
+			wrapper.destroy()
 		})
 	})
 })

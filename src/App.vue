@@ -208,7 +208,8 @@ import { signInAgain } from './api/mail.js'
 import { takeDraft } from './draft.js'
 import { AS_TEXT } from './l10nText.js'
 import { forgetMessage, rememberSearch } from './memory.js'
-import { PRINT_PARAM, printIsIgnored, printRequest } from './print.js'
+import { PRINT_PARAM, printRequest } from './print.js'
+import { inIosHomeScreenApp } from './safari.js'
 import { defaultMailbox, findMailbox, loadAccounts, store } from './store.js'
 
 // The refresh button turns at least this long, so a quick check is seen
@@ -319,7 +320,7 @@ export default {
 			this.route = this.parseHash()
 			// Opened in the home-screen app after all: it would only hand the
 			// message to Safari again
-			if (!printIsIgnored()) {
+			if (!inIosHomeScreenApp()) {
 				store.printOnOpen = request.messageId
 			}
 		},

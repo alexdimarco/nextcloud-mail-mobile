@@ -6,6 +6,15 @@
 
 All notable changes to Mail Mobile are listed here.
 
+## Unreleased
+
+- Attachments on iPhone and iPad: in the app opened from the home-screen
+  icon, tapping 📎 failed to open or download the file, because iOS
+  cannot download files there. It now opens the attachment in Safari,
+  which shows it or offers to download it, as 🖨️ does for printing.
+  Where iOS does not open Safari (iOS 16, or a server without https),
+  the app says to open the message in Safari.
+
 ## 0.6.1 – 30 November 2026
 
 - Print on iPhone and iPad: in the app opened from the home-screen icon,
